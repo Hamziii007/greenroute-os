@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GreenRoute OS</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an operations control room for a logistics network, dense and exact
+   IDEA the dispatch control-room wall: one live readout per decision, alarm red only for breaches
+   PICTURE per view: CO2e-by-zone trend, the live route map, slot board, overnight charge curve
+   COLOUR steel panel ground, black ink, white panels, alarm red; cobalt = EV, orange = cargo bike, grey = diesel
+   TYPE Inter Tight 600 display + Inter text
+   LAYOUT top bar + view tabs; each view: finding title, figures row, large picture with controls beside; stacks under 900px */
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--card:light-dark(#ffffff,#1f2327);--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a535c,#a3acb5);--line:light-dark(#bcc4cb,#343a40);--soft:light-dark(#eef1f3,#262b30);--red:light-dark(#d81e12,#ff5a4f);--ev:light-dark(#1240e0,#7d97ff);--bike:light-dark(#c25e00,#ff9a3d);--dsl:light-dark(#69717a,#9aa1a8);--ok:light-dark(#0b6b4f,#4fd1a5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(26px,3.4vw,40px);font-weight:600;text-wrap:balance;max-width:30ch}
+h2{font-size:22px;font-weight:600}
+h3{font-size:17px;font-weight:600}
+p{margin:.4em 0}
+a{color:var(--ev)}
+.top{background:var(--ink);color:var(--bg);display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:10px max(3vw,16px)}
+.brand{font:700 20px "Inter Tight",sans-serif;letter-spacing:-.02em;color:light-dark(#fff,#0b0c0d)}
+nav{display:flex;flex-wrap:wrap;gap:4px}
+nav a{color:light-dark(#d5dbe0,#262b30);text-decoration:none;padding:10px 12px;border-radius:6px;font-weight:500;font-size:15px;min-height:44px;display:flex;align-items:center}
+nav a[aria-current=page]{background:light-dark(#fff,#0b0c0d);color:var(--ink)}
+nav a:hover{outline:1px solid currentColor}
+.mode{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:14px;color:light-dark(#fff,#0b0c0d)}
+.pill{padding:4px 10px;border-radius:99px;background:light-dark(#2b3036,#c9d0d6);white-space:nowrap}
+.pill.kill{background:var(--red);color:#fff}
+.banner{background:var(--red);color:#fff;padding:10px max(3vw,16px);font-weight:600;display:none}
+body.killed .banner{display:block}
+.view{display:none;padding:24px max(3vw,16px) 48px;max-width:1360px;margin:0 auto}
+.view.on{display:block}
+.head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:end;margin-bottom:18px}
+.lede{color:var(--mute);max-width:72ch;margin-top:8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:16px}
+.kpi{background:var(--card);padding:12px 14px;box-shadow:0 0 0 1px var(--line)}
+.kpis.k8{grid-template-columns:repeat(4,minmax(0,1fr))}
+.kpi b{display:block;font:600 clamp(22px,2.4vw,28px)/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.kpi span{font-size:13px;color:var(--mute)}
+.kpi i{font-style:normal;font-size:13px;white-space:nowrap}
+.good{color:var(--ok)}.bad{color:var(--red)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:16px}
+.grid2e{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px}
+.mt{margin-top:16px}
+.panel h3+p{color:var(--mute);font-size:14px}
+.fig{position:relative;min-height:340px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.fig.tall{min-height:460px}
+svg text{font:13px Inter,sans-serif;fill:var(--mute);paint-order:stroke;stroke:var(--card);stroke-width:4px}
+svg .lab{fill:var(--ink);font-weight:600}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:13px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.sel td{background:var(--soft)}
+tr.rec td:first-child{box-shadow:inset 3px 0 var(--ink)}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:8px 14px;border-radius:6px;border:1px solid var(--ink);background:var(--card);cursor:pointer;font-weight:500}
+button.pri{background:var(--ink);color:var(--card)}
+button.red{background:var(--red);border-color:var(--red);color:#fff}
+button.sm{min-height:36px;padding:4px 10px;font-size:14px}
+button:hover{filter:brightness(1.1)}
+button:focus-visible,select:focus-visible,input:focus-visible,nav a:focus-visible{outline:3px solid var(--ev);outline-offset:2px}
+select,input[type=text],input[type=number]{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+input[type=number]{width:6em}
+label{display:block;font-size:14px;color:var(--mute);margin-bottom:4px}
+.ctl{display:grid;gap:12px;align-content:start}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chk{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);min-height:36px;margin:0}
+.chk input{width:20px;height:20px;accent-color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--ink);height:28px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--mute);margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:14px;height:4px;border-radius:2px;background:var(--c);margin-right:6px;vertical-align:middle}
+.bars{display:grid;gap:10px}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 5.5em;gap:10px;align-items:center;font-size:14px}
+.bar .t{height:12px;background:var(--soft);border-radius:3px;position:relative}
+.bar .t i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--c,var(--ink))}
+.bar .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.delta{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:12px;margin:10px 0 14px}
+.delta b{font:600 clamp(24px,2.6vw,32px)/1 "Inter Tight",sans-serif;display:block;white-space:nowrap}
+.delta span{font-size:13px;color:var(--mute)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--soft);white-space:nowrap}
+.tag.g{background:color-mix(in srgb,var(--ok) 18%,var(--card));color:var(--ok)}
+.tag.r{background:color-mix(in srgb,var(--red) 16%,var(--card));color:var(--red)}
+.tag.b{background:color-mix(in srgb,var(--ev) 16%,var(--card));color:var(--ev)}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(14em,1fr));gap:10px}
+.slot{border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--card);display:grid;gap:6px}
+.slot.green{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.slot.full{opacity:.55}
+.slot .tm{font:600 22px "Inter Tight",sans-serif;white-space:nowrap}
+.slot .nudge{font-size:14px;color:var(--ok);font-weight:500}
+.note{font-size:13px;color:var(--mute)}
+.ovl{position:fixed;inset:0;background:rgb(0 0 0/.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:9}
+.ovl.on{display:flex}
+.dlg{background:var(--card);border-radius:10px;padding:20px;max-width:460px;width:100%;display:grid;gap:12px}
+.flylist li{margin:6px 0}
+.stack td{font-size:14px}
+.w{white-space:nowrap}
+@media(max-width:900px){.grid2,.grid2e{grid-template-columns:minmax(0,1fr)}.head{grid-template-columns:minmax(0,1fr)}.mode{margin-left:0}}
+@media(max-width:600px){.kpis.k8{grid-template-columns:repeat(2,minmax(0,1fr))}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left}.bar{grid-template-columns:6.5em minmax(0,1fr) 4.8em}.fig.tall{min-height:380px}}
+@media(prefers-reduced-motion:no-preference){.route{animation:pulse .9s ease-out}@keyframes pulse{from{stroke-width:9;stroke-opacity:.35}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=t&&t.rows[0]&&t.rows[0].cells[i]?t.rows[0].cells[i].textContent:''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">GreenRoute OS</div>
+  <nav id="nav">
+    <a href="#tower">Control tower</a>
+    <a href="#routes">Route lab</a>
+    <a href="#promise">Delivery promise</a>
+    <a href="#charging">EV charging</a>
+    <a href="#governance">Governance</a>
+    <a href="#research">Research</a>
+  </nav>
+  <div class="mode">Autonomy <span class="pill" id="modePill">C</span></div>
+</header>
+<div class="banner" id="banner">Kill switch engaged: every capacity, route and promise decision now needs a person. Release it under Governance.</div>
+
+<!-- CONTROL TOWER -->
+<section class="view" id="v-tower">
+  <div class="head"><div><h1 id="towerTitle">Network control tower</h1>
+  <p class="lede">24 weeks of zone data from the case workbook (2026-W01 to W24), weighted by deliveries. Figures compare the last 4 weeks with the first 4.</p></div></div>
+  <div class="kpis k8" id="kpis"></div>
+  <div class="grid2">
+    <div class="panel"><h3>CO2e per delivery by zone, kg</h3><p id="lineNote"></p><div class="fig"><svg id="cLine" role="img" aria-label="CO2e per delivery by zone over 24 weeks"></svg></div></div>
+    <div class="panel"><h3>Empty miles drive emissions</h3><p>Each dot is one zone-week. Line is the least-squares fit.</p><div class="fig"><svg id="cScat" role="img" aria-label="Empty miles versus CO2e per delivery"></svg></div><div class="legend" id="zLegend"></div></div>
+  </div>
+  <div class="panel mt"><h3>Zone scorecard, last 4 weeks</h3><p>Arrows compare with the first 4 weeks. Red marks the worst zone on each measure.</p><div class="scroll"><table class="stack" id="score"></table></div></div>
+  <div class="panel mt"><h3>Demand forecast and capacity plan, W25 to W28</h3>
+    <p>Holt trend smoothing on weekly deliveries per zone. Own fleet is sized to the peak forecast at 80% utilisation; the 80th-percentile tail is booked as on-call partner capacity, so noisy zones don't carry idle vans. Shifts over the autonomy limit go to a planner.</p>
+    <div class="scroll"><table class="stack" id="fcst"></table></div>
+    <p class="note" id="fcstNote"></p></div>
+</section>
+
+<!-- ROUTE LAB -->
+<section class="view" id="v-routes">
+  <div class="head"><div><h1 id="routeTitle">Route lab</h1><p class="lede">Multi-objective planning for one zone's day. Each candidate plan is scored with the leadership weights from Governance; the lowest score is recommended. A dispatcher can pick another plan, with a reason that feeds the learning loop.</p></div></div>
+  <div class="grid2">
+    <div class="panel"><div class="row" style="justify-content:space-between"><h3 id="mapTitle">Plan map</h3><span class="note" id="mapScale"></span></div>
+      <div class="fig tall"><svg id="map" role="img" aria-label="Route map"></svg></div>
+      <div class="legend"><span style="--c:var(--dsl)">Diesel van</span><span style="--c:var(--ev)">EV van</span><span style="--c:var(--bike)">E-cargo bike</span><span style="--c:var(--red)">High failed-delivery risk</span><span style="--c:var(--ok)">Backhaul pickup</span></div>
+    </div>
+    <div class="panel ctl">
+      <div><label for="rZone">Zone</label><select id="rZone"></select></div>
+      <div><label for="rStops">Stops today: <b id="rStopsV"></b></label><input type="range" id="rStops" min="16" max="70" value="40"></div>
+      <div><label for="rEv">EV vans available: <b id="rEvV"></b></label><input type="range" id="rEv" min="0" max="6" value="3"></div>
+      <label class="chk"><input type="checkbox" id="rHub" checked> Micro-hub with e-cargo bikes (urban zones)</label>
+      <label class="chk"><input type="checkbox" id="rBack" checked> Backhaul matching on return legs</label>
+      <label class="chk"><input type="checkbox" id="rPrev" checked> Failed-delivery prevention</label>
+      <div class="row"><button id="rNew">New day of orders</button><button class="pri" id="rDispatch">Dispatch plan</button></div>
+      <p class="note" id="rStatus"></p>
+    </div>
+  </div>
+  <div class="panel mt"><h3 id="cmpTitle">Selected plan against the legacy time-first plan</h3><div class="delta" id="delta"></div><div class="bars" id="cmpBars"></div></div>
+  <div class="panel mt"><h3>Candidate plans</h3><p>Score = Σ weight × (value ÷ best value). Lower is better. Click a row to preview it.</p><div class="scroll"><table class="stack" id="cands"></table></div>
+  <p class="note">Emission factors are about well-to-wheel values in the GLEC Framework style: diesel van 0.27 kg CO2e/km laden, 0.23 empty; EV van 0.2 kWh/km × 0.18 kg/kWh grid; e-cargo bike 0.008 kg/km. Stops, risks and partner pickups are generated samples.</p></div>
+</section>
+
+<!-- PROMISE -->
+<section class="view" id="v-promise">
+  <div class="head"><div><h1>Delivery promise at checkout</h1><p class="lede">The promise engine reads live capacity load and nearby bookings. A slot gets a green label only once it pools with 2 or more nearby orders, and it shows the specific CO2e saving. Specific figures got about 10× the uptake of no nudge in a University of Arkansas checkout study.</p></div></div>
+  <div class="grid2">
+    <div class="panel"><div class="row" style="justify-content:space-between"><h3 id="slotTitle">Slots</h3><span class="note">Sample checkout</span></div><div class="slots mt" id="slots"></div></div>
+    <div class="panel ctl">
+      <div><label for="pZone">Customer zone</label><select id="pZone"></select></div>
+      <div><label for="pDay">Delivery day</label><select id="pDay"><option value="1">Tomorrow</option><option value="2">Day after</option></select></div>
+      <div><label for="pNudge">Nudge shown</label><select id="pNudge"><option value="kg">Specific CO2e saving</option><option value="label">Green label only</option><option value="none">No nudge</option></select></div>
+      <div><h3>Why these windows</h3><ul class="flylist" id="pWhy"></ul></div>
+      <div><h3>Eco-slot uptake</h3><div class="bars" id="pUptake"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- CHARGING -->
+<section class="view" id="v-charging">
+  <div class="head"><div><h1 id="chgTitle">Carbon-aware EV charging</h1><p class="lede">Overnight depot charging moved into the lowest-carbon half hours, within the site's power limit and before departure. Production reads the regional forecast from the NESO Carbon Intensity API; this page uses sample grid profiles.</p></div></div>
+  <div class="kpis" id="chgK"></div>
+  <div class="grid2">
+    <div class="panel"><h3>Grid intensity and charging load, 18:00 to 07:00</h3><div class="fig"><svg id="cChg" role="img" aria-label="Charging schedule"></svg></div>
+      <div class="legend"><span style="--c:var(--ink)">Grid gCO2/kWh</span><span style="--c:var(--ev)">Smart charging kW</span><span style="--c:var(--dsl)">Plug-in-and-charge kW</span></div></div>
+    <div class="panel ctl">
+      <div><label for="gProf">Grid profile</label><select id="gProf"><option value="windy">Windy night</option><option value="calm" selected>Calm winter night</option><option value="spring">Mild spring night</option></select></div>
+      <div><label for="gEv">EVs plugged in: <b id="gEvV"></b></label><input type="range" id="gEv" min="2" max="24" value="10"></div>
+      <div><label for="gKwh">Energy needed per EV: <b id="gKwhV"></b> kWh</label><input type="range" id="gKwh" min="15" max="75" value="45"></div>
+      <div><label for="gCap">Site power limit: <b id="gCapV"></b> kW</label><input type="range" id="gCap" min="44" max="330" step="22" value="132"></div>
+      <p class="note">Chargers 22 kW each, 92% efficient. Sample tariff: 9p/kWh 00:00 to 05:00, 27p otherwise.</p>
+    </div>
+  </div>
+</section>
+
+<!-- GOVERNANCE -->
+<section class="view" id="v-governance">
+  <div class="head"><div><h1>Governance and learning loop</h1><p class="lede">People set the values; the system executes inside them. Objective weights change only through an approved request, every override is recorded with a reason, and a kill switch returns every decision to people.</p></div></div>
+  <div class="grid2e">
+    <div class="panel ctl">
+      <h3>Autonomy level</h3>
+      <div class="row" id="lvls"></div>
+      <p class="note" id="lvlNote"></p>
+      <div class="row"><button class="red" id="killBtn">Engage kill switch</button></div>
+    </div>
+    <div class="panel ctl">
+      <h3>Optimisation weights</h3>
+      <p class="note">Guardrails: CO2e and service each at least 20%, no weight above 50%, total 100%. Changes need executive approval.</p>
+      <div id="wSliders" class="ctl"></div>
+      <div class="row"><b id="wSum"></b><button class="pri" id="wSubmit">Submit change request</button></div>
+      <div id="pending"></div>
+    </div>
+  </div>
+  <div class="grid2e mt">
+    <div class="panel"><h3>Data flywheel</h3><p>What the system has learned from dispatch, overrides and checkout choices in this browser.</p><div class="kpis mt" id="flyK"></div><h3>Override reasons</h3><div class="bars mt" id="flyBars"></div><h3 class="mt">Suggested model updates</h3><ul class="flylist" id="flySug"></ul></div>
+    <div class="panel"><h3>Decision rights</h3><p>From the case workbook, with the control this app gives each one.</p><div class="scroll"><table class="stack" id="rights"></table></div></div>
+  </div>
+  <div class="panel mt"><h3 id="scTitle">Operating-model options, 12-month view</h3><p>Costs are from the workbook. Savings percentages are editable assumptions applied to the baseline annualised from the 24 weeks of data.</p><div class="scroll"><table class="stack" id="scen"></table></div><p class="note" id="scNote"></p></div>
+  <div class="panel mt"><h3>Audit trail</h3><div class="scroll"><table class="stack" id="audit"></table></div><div class="row mt"><button class="sm" id="auditReset">Clear my local entries</button></div></div>
+</section>
+
+<!-- RESEARCH -->
+<section class="view" id="v-research">
+  <div class="head"><div><h1>What exists, and what GreenRoute adds</h1><p class="lede">Current routing tools mostly report CO2 after a plan is made. GreenRoute puts emissions inside the objective, with governance over the weights, and links forecast, capacity, promise, charging and feedback in one loop.</p></div></div>
+  <div class="panel"><h3>Existing systems reviewed</h3><div class="scroll"><table class="stack" id="exist"></table></div></div>
+  <div class="panel mt"><h3>Innovations built into this app, with evidence</h3><div class="scroll"><table class="stack" id="innov"></table></div></div>
+  <div class="panel mt"><h3>Technology landscape: weakness and the fix</h3><div class="scroll"><table class="stack" id="tech"></table></div></div>
+</section>
+
+<div class="ovl" id="ovl"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgT"><h3 id="dlgT"></h3><div id="dlgB"></div><div class="row"><button class="pri" id="dlgOk">Confirm</button><button id="dlgNo">Cancel</button></div></div></div>
+
+<script>
+{
+const KPI=[["2026-W01","Urban Core",2110,19.3,61.8,16.9,86,7.68,1.71,3.3,8.7,10.7],["2026-W01","Urban Outer",2324,20.2,73.3,11.9,88.9,6.66,1.8,3.8,9.2,11.3],["2026-W01","Regional North",1556,16.5,67.9,13.3,88.7,7.6,1.75,3.2,7.9,8],["2026-W01","Regional South",1980,17.6,70.3,13.9,88,6.72,1.77,3.6,9.7,12.3],["2026-W01","Rural",1254,22.3,65.2,20.8,84.6,9.47,3.29,3.7,12.2,10.9],["2026-W02","Urban Core",2179,15.4,68.1,8.5,87.7,6.18,1.79,2.9,9.1,13.1],["2026-W02","Urban Outer",2618,20.4,72.5,14.6,86.9,6.88,1.93,3.2,8.3,11.9],["2026-W02","Regional North",1228,20.3,75.1,11.2,86.2,6.56,1.75,4.4,10.7,10.9],["2026-W02","Regional South",1176,16.1,63.7,12.8,86.2,6.99,1.74,3.2,10.3,10.9],["2026-W02","Rural",1563,20.5,60.3,20.3,88.4,8.83,3.11,3.3,8.2,10.3],["2026-W03","Urban Core",2066,16,73.1,14,87.5,7,2.04,3.4,9.7,12],["2026-W03","Urban Outer",2308,20.2,71.8,8.1,87.4,6.98,1.61,3.5,8.4,9.7],["2026-W03","Regional North",834,19.8,74.3,14.6,87.4,6.96,2.11,2.9,9.5,11.1],["2026-W03","Regional South",1477,15.5,80.8,10.4,89.5,6.44,1.54,3,6.9,14.9],["2026-W03","Rural",1479,23.3,64.9,20.9,87.9,8.61,2.93,3.8,9.3,10.1],["2026-W04","Urban Core",2257,16.8,69,14.3,86,6.94,1.79,3.1,8.1,13.6],["2026-W04","Urban Outer",2440,16.8,69.3,13,84.9,7.17,1.62,4,11.1,12.6],["2026-W04","Regional North",1000,21.3,73.1,8.4,86.6,6.91,1.7,3.2,9.5,11.3],["2026-W04","Regional South",1367,16.6,66.9,14.2,88,7.47,2.14,4,8.5,11.1],["2026-W04","Rural",1587,22.9,66.2,22,86,8.73,3.12,3.8,10.3,10.5],["2026-W05","Urban Core",2611,18.9,64,12.3,88.7,8,1.95,4,7.6,13.2],["2026-W05","Urban Outer",2000,15.8,67.3,11.1,90.9,6.83,1.77,2.5,6,11.9],["2026-W05","Regional North",772,16.7,69.9,13,88.8,7.48,1.92,2.8,6.2,12.3],["2026-W05","Regional South",1188,21.1,66.6,13.5,87.4,7.37,1.97,2.2,9.2,10.9],["2026-W05","Rural",882,18,65.3,19.7,87.6,9.09,3.18,2.7,7.2,11.6],["2026-W06","Urban Core",2434,18.6,71.7,12,87,7.13,1.77,3.6,10.2,14.7],["2026-W06","Urban Outer",1775,18,75.8,11.3,85.4,6.91,1.47,4,9.7,11.3],["2026-W06","Regional North",1662,16.4,69.5,16.3,89,7.09,1.87,4.1,7.4,10.1],["2026-W06","Regional South",934,17.5,65.5,11.6,88.3,7.47,1.78,3.6,7.7,10.9],["2026-W06","Rural",1684,15,64.6,18.3,87.2,9.02,3.34,3.6,8.7,11.4],["2026-W07","Urban Core",2314,15.2,70.9,12.8,85.4,6.69,1.65,4.7,10.5,12.2],["2026-W07","Urban Outer",2404,17.5,69.2,14.9,87.4,7.13,1.76,2.4,10.3,9.7],["2026-W07","Regional North",1541,13,69.8,14.1,83.4,7.4,1.92,5,11.2,12.7],["2026-W07","Regional South",1329,14.2,59.8,13.6,91.2,7.6,1.76,3.3,6.6,12.9],["2026-W07","Rural",1499,16.5,65,16.3,85.4,9.52,3.25,3.5,12.2,8.7],["2026-W08","Urban Core",2093,13.7,67.4,12.6,89.3,6.53,1.84,3.4,7.7,13.4],["2026-W08","Urban Outer",2092,14.8,73.2,14.5,89.1,6.62,1.99,2.7,6.8,13.2],["2026-W08","Regional North",1292,19.3,63.6,14.7,86.9,7.26,2.09,3.5,9.1,13.3],["2026-W08","Regional South",1279,14.6,68.6,14.2,87.7,6.82,1.83,4.1,7.6,10.5],["2026-W08","Rural",1164,22.1,63.2,20.8,86,9.26,3.3,4.5,10,11.6],["2026-W09","Urban Core",2222,14.2,70.8,12.1,88.6,6.98,1.66,4.1,7.6,10.2],["2026-W09","Urban Outer",2289,13.5,78.3,10.8,86.4,6.55,1.87,4.4,8.8,8.2],["2026-W09","Regional North",1495,14.1,74,14.2,88.8,7.14,1.88,2.7,6.2,12.1],["2026-W09","Regional South",1605,13.7,63.5,17.7,88.9,7.09,1.6,3.5,5.7,11.2],["2026-W09","Rural",1160,22,66.5,19.6,87.4,8.6,3.23,3.2,7.5,10.4],["2026-W10","Urban Core",2150,14.3,72.3,10.3,87.1,7.53,1.81,3.6,9.9,10.2],["2026-W10","Urban Outer",1597,15.4,66.2,13.8,86.8,6.85,1.79,2.7,8.8,11.5],["2026-W10","Regional North",1489,13.6,73.7,14,85.6,6.78,1.78,3.7,9,11.5],["2026-W10","Regional South",1765,15,72.2,12,88.9,6.7,1.6,3.5,5.9,11.3],["2026-W10","Rural",1170,21.4,68.4,19.9,84.4,8.96,2.9,2.3,10.7,11.8],["2026-W11","Urban Core",1985,19.4,70.1,13.1,85.8,6.84,1.85,3.5,11.4,10],["2026-W11","Urban Outer",1998,16.7,71.2,13,86.2,7.55,1.42,3.3,9.1,10.6],["2026-W11","Regional North",1549,18.2,70.1,13.1,87.2,7.01,1.9,4.1,9.4,11],["2026-W11","Regional South",1233,11.3,70.6,12.9,88.6,6.98,1.79,3.9,7.7,13.8],["2026-W11","Rural",1591,21.3,67.7,20.9,84.5,8.4,2.86,3.9,9.5,12.4],["2026-W12","Urban Core",2102,15.2,69.1,12.2,86.4,7.23,1.91,3.7,9.7,9.5],["2026-W12","Urban Outer",1837,16.4,63.8,14.7,89.9,6.87,2.16,4,6.7,10.2],["2026-W12","Regional North",1312,19.3,73,14.3,87.8,7.15,1.7,3.9,9.2,12.7],["2026-W12","Regional South",1718,16.3,70.4,11.9,86.9,6.39,1.86,2.7,9.9,13.1],["2026-W12","Rural",1527,19.7,71.1,12.7,88.5,7.79,2.57,3.7,7.7,10.3],["2026-W13","Urban Core",2246,11.7,73.3,15.4,86.1,6.73,1.68,3.4,9.8,10.7],["2026-W13","Urban Outer",2198,18.9,74.8,11.6,90.1,7.12,1.71,4.2,7.1,11.3],["2026-W13","Regional North",990,15.8,79.1,10.1,89.4,6.58,1.57,2.1,7.6,12.8],["2026-W13","Regional South",1582,16.5,69.5,16.7,85.3,6.81,1.87,4.1,10.9,13.5],["2026-W13","Rural",1318,18.4,65.7,19.1,90.1,9.2,3.01,2.9,6.8,6.8],["2026-W14","Urban Core",2341,15.1,66.5,12.4,88.5,7.02,1.99,2.7,7.5,13.7],["2026-W14","Urban Outer",2252,14.1,81.2,15.7,88.3,6.6,1.95,3.2,7.4,14.2],["2026-W14","Regional North",1443,15.2,72.7,12.5,88,6.77,1.69,3.4,8.7,11.1],["2026-W14","Regional South",1598,21.9,65.4,15,87.7,6.86,1.82,3.9,7.3,12.6],["2026-W14","Rural",1223,24.2,64.9,20.2,85.8,9.38,3.08,3.2,8.1,9.2],["2026-W15","Urban Core",2112,14.4,75.5,12.6,89.6,6.74,1.65,2.3,6,13.3],["2026-W15","Urban Outer",2416,13.9,67.7,16.1,87.5,7.07,1.95,4.1,9.1,8.7],["2026-W15","Regional North",1347,15,69.5,14.8,88.4,7.04,1.97,2,7.9,11],["2026-W15","Regional South",1444,15.2,68.3,14.5,88.7,7.23,1.89,4.7,7.3,11.9],["2026-W15","Rural",1337,17.8,72.4,13.8,87.6,8.44,2.92,4.2,8.4,11.3],["2026-W16","Urban Core",2581,17.6,72,9.4,87.7,7.18,1.84,4.1,9.3,11.1],["2026-W16","Urban Outer",2227,14.5,72.7,15.3,86.7,6.8,1.87,5.4,9.4,7.5],["2026-W16","Regional North",1578,14.4,74.8,12.8,86.6,6.86,1.85,3.1,8.7,11.6],["2026-W16","Regional South",1170,15.6,79,8.8,88.1,6.5,1.64,2.9,8.2,10.3],["2026-W16","Rural",1485,20.8,67.7,23,85.8,8.86,3.34,3.7,10.7,10.5],["2026-W17","Urban Core",2271,16.4,70.5,14.2,86.5,7.49,1.77,4.1,9.6,11.5],["2026-W17","Urban Outer",2078,16.4,80.8,15.1,90,6.93,1.92,3.1,5.8,12.8],["2026-W17","Regional North",1070,13.8,67.4,11.4,90,6.17,1.69,3.7,7.2,14.5],["2026-W17","Regional South",1327,13.2,71.9,14.9,87,7.03,1.71,3.8,9.4,15.2],["2026-W17","Rural",1651,18.1,72.4,19.3,84.1,9.27,2.96,2.4,12.5,12],["2026-W18","Urban Core",1969,17.2,71.1,10.3,88.7,6.56,1.79,3.1,10,13.3],["2026-W18","Urban Outer",1861,11.5,72.4,12.2,90.7,6.94,1.7,2.8,6.8,12.3],["2026-W18","Regional North",1343,17.8,75.2,14.6,86,6.84,1.82,4.1,9.6,12],["2026-W18","Regional South",1499,15.5,70.7,12.7,87.2,6.45,1.87,3.6,7.4,11.1],["2026-W18","Rural",1662,21.3,67.5,22.9,85.9,8.57,3.12,3.4,11.6,10.5],["2026-W19","Urban Core",1669,14.8,73,13.8,87,6.73,1.88,3.6,10.2,9.3],["2026-W19","Urban Outer",2420,14.5,68.6,14.9,87.3,7.16,1.74,4.7,8,11.1],["2026-W19","Regional North",1150,15.8,74.2,15.6,89.3,6.45,1.69,3.6,7.7,12.7],["2026-W19","Regional South",1044,10.5,70.9,11.9,88.3,6.55,1.68,4.5,8.6,14.4],["2026-W19","Rural",1639,16.1,64.3,18,85.8,9.59,3.27,3.3,10,10.2],["2026-W20","Urban Core",1798,11.9,79.9,13.7,89.5,6.68,1.8,4,7.6,10.1],["2026-W20","Urban Outer",2165,6.9,70.1,13.4,86.6,6.67,1.87,4,7.1,11.1],["2026-W20","Regional North",1325,13.7,74.5,11.9,88.8,6.84,1.78,3.8,9.7,15.1],["2026-W20","Regional South",740,15.3,70.4,11.4,89,6.44,2.01,4.2,7.7,12.8],["2026-W20","Rural",1358,17.7,72.9,17.9,87.5,8.61,3.14,2.8,6.7,9.9],["2026-W21","Urban Core",2012,12.6,79.5,10.4,88.8,6.88,1.55,3.2,7,11.8],["2026-W21","Urban Outer",2215,18,75.8,14.8,89.4,6.62,1.64,4,6,10.2],["2026-W21","Regional North",1238,16.6,65,16.8,88,8.06,2.07,3.4,9.3,11.8],["2026-W21","Regional South",1291,10.2,82.3,12.8,88.5,6.22,1.76,2.4,5.7,10.7],["2026-W21","Rural",784,17.1,73.2,20.7,84.9,8.56,3.26,3.2,11.6,9.4],["2026-W22","Urban Core",2477,14.6,75.3,14.1,89.8,6.8,1.68,2.3,6.5,13.1],["2026-W22","Urban Outer",1872,14.8,70.6,16.4,88.4,7.07,1.88,3.2,8.3,11.1],["2026-W22","Regional North",1478,9,79.4,13.5,89,6.96,1.76,3.5,7.7,11.5],["2026-W22","Regional South",1305,13.2,74.1,13.2,87.3,6.23,1.92,4.4,9.5,11.7],["2026-W22","Rural",1368,17.6,71.7,15,86.8,8.39,2.93,3.4,8.4,8.3],["2026-W23","Urban Core",2525,13.2,73.2,12.8,83.8,7.83,1.85,3.3,11.8,11.4],["2026-W23","Urban Outer",2189,12.7,71.7,15,89.8,7.22,1.62,3.7,6.1,10.5],["2026-W23","Regional North",984,16.7,78.5,12.6,86.4,7.53,1.68,3.3,9.4,11.3],["2026-W23","Regional South",1546,15.4,71.2,12.4,87.1,7.06,1.71,3.3,8.1,11.2],["2026-W23","Rural",1237,18,68,22.1,85.9,8.74,3.02,3.6,8.7,10.3],["2026-W24","Urban Core",2317,16.4,71.9,15.1,89.7,7.1,1.67,3.6,6.3,12.4],["2026-W24","Urban Outer",2180,13.1,70.5,16.3,86.9,7.09,2.24,4.4,8.6,10.4],["2026-W24","Regional North",1546,14.2,81.6,13.5,86.4,6.23,1.61,2.9,8.7,12.9],["2026-W24","Regional South",1527,18.4,78.2,11.2,91.1,6.81,1.87,3.4,7,12.8],["2026-W24","Rural",1262,14.8,68.1,22.4,88.4,9.58,3.19,4.1,8.3,12]];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const f1=v=>v.toFixed(1),f2=v=>v.toFixed(2),f0=v=>Math.round(v).toLocaleString('en-GB');
+const store={get(k,d){try{const v=localStorage.getItem('gros_'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('gros_'+k,JSON.stringify(v))}catch(e){}}};
+const rng=seed=>{let s=Math.abs(seed)%2147483646+1;const r=()=>(s=s*16807%2147483647)/2147483647;r();r();r();return r};
+const hs=t=>[...t].reduce((h,c)=>(h*31+c.charCodeAt(0))%1000003,7);
+const fig=(id,draw)=>{const s=$(id);const go=()=>{if(s.clientWidth)draw(s,s.clientWidth,s.clientHeight)};const ro=new ResizeObserver(go);ro.observe(s);return go};
+
+/* ---------- data ---------- */
+const COLS=['w','z','d','mape','util','empty','ot','cost','co2','fail','breach','gm'];
+const rows=KPI.map(r=>Object.fromEntries(COLS.map((c,i)=>[c,r[i]])));
+const ZONES=[...new Set(rows.map(r=>r.z))],WEEKS=[...new Set(rows.map(r=>r.w))];
+const ZC={'Urban Core':'#1240e0','Urban Outer':'#0f8b8d','Regional North':'#7a4fd0','Regional South':'#a87400','Rural':'#d81e12'};
+const MET=['mape','util','empty','ot','cost','co2','fail','breach','gm'];
+const agg=rs=>{const D=rs.reduce((a,r)=>a+r.d,0),o={d:D};for(const c of MET)o[c]=rs.reduce((a,r)=>a+r[c]*r.d,0)/D;return o};
+const wi=r=>WEEKS.indexOf(r.w);
+const early=rs=>rs.filter(r=>wi(r)<4),late=rs=>rs.filter(r=>wi(r)>=WEEKS.length-4);
+const NET0=agg(early(rows)),NET1=agg(late(rows));
+const ZL={};for(const z of ZONES){const rz=rows.filter(r=>r.z===z);ZL[z]={a:agg(early(rz)),b:agg(late(rz)),rs:rz}}
+
+/* ---------- state ---------- */
+const S={
+  pol:store.get('pol',{w:{time:25,cost:25,co2:30,svc:20},level:'C',kill:false,riskMax:15,widen:1}),
+  pend:store.get('pend',null),
+  audit:store.get('audit',null)||[
+    {t:'02/11/2026, 10:05',who:'Executive council (sample)',a:'Weights approved',d:'time 25 / cost 25 / CO2e 30 / service 20'},
+    {t:'02/11/2026, 10:06',who:'Executive council (sample)',a:'Autonomy set to C',d:'Network decision system; capacity shifts up to 10% auto-applied'}],
+  fly:store.get('fly',{routes:0,auto:0,ov:{},eco:{n:0,g:0},cap:{a:0,r:0}})
+};
+const save=()=>{store.set('pol',S.pol);store.set('pend',S.pend);store.set('audit',S.audit);store.set('fly',S.fly)};
+const log=(who,a,d)=>{S.audit.unshift({t:new Date().toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'}),who,a,d});S.audit=S.audit.slice(0,150);save();renderAudit()};
+const LV={A:{n:'A · Control tower',cap:0,auto:false,d:'Advisory only. Managers make every decision; the system shows options.'},
+  B:{n:'B · Forecast + route',cap:0,auto:false,d:'Recommended routes; dispatchers approve every plan. Capacity advice only.'},
+  C:{n:'C · Network decision system',cap:10,auto:true,d:'Plans dispatch inside policy; capacity shifts up to 10% apply automatically; larger shifts go to a planner.'},
+  D:{n:'D · Semi-autonomous',cap:20,auto:true,d:'Capacity shifts up to 20% apply automatically; every exception is audited; kill switch armed.'}};
+const lvl=()=>S.pol.kill?{...LV.A,n:'Kill switch',cap:0,auto:false}:LV[S.pol.level];
+
+/* ---------- dialog ---------- */
+let dlgCb=null;
+const dlg=(title,body,cb)=>{$('#dlgT').textContent=title;$('#dlgB').innerHTML=body;dlgCb=cb;$('#ovl').classList.add('on');const f=$('#dlgB select,#dlgB input');(f||$('#dlgOk')).focus()};
+const close=()=>{$('#ovl').classList.remove('on');dlgCb=null};
+$('#dlgNo').onclick=close;
+$('#dlgOk').onclick=()=>{if(dlgCb&&dlgCb()===false)return;close()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+
+/* =========== CONTROL TOWER =========== */
+const KDEF=[['co2','CO2e per delivery','kg',1,2],['empty','Empty miles','%',1,1],['util','Vehicle utilisation','%',0,1],['ot','On time','%',0,1],['breach','Promise breach','%',1,1],['cost','Cost per delivery','£',1,2],['gm','Gross margin','%',0,1],['mape','Forecast error (MAPE)','%',1,1]];
+const fmtK=(k,v)=>(k[2]==='£'?'£':'')+v.toFixed(k[4])+(k[2]==='%'?'%':k[2]==='kg'?' kg':'');
+$('#kpis').innerHTML=KDEF.map(k=>{const a=NET0[k[0]],b=NET1[k[0]],ch=b-a,better=k[3]?ch<0:ch>0;
+  return `<div class="kpi"><span>${k[1]}</span><b>${fmtK(k,b)}</b><i class="${Math.abs(ch)<1e-9?'':better?'good':'bad'}">${ch>0?'▲':'▼'} ${Math.abs(ch).toFixed(k[4])}${k[2]==='%'?' pts':''} since W01–04</i></div>`}).join('');
+const urb=agg(late(rows.filter(r=>r.z.startsWith('Urban')))),rur=ZL.Rural.b;
+const corr=(x,y)=>{const n=x.length,mx=x.reduce((a,b)=>a+b)/n,my=y.reduce((a,b)=>a+b)/n;let sxy=0,sxx=0,syy=0;for(let i=0;i<n;i++){sxy+=(x[i]-mx)*(y[i]-my);sxx+=(x[i]-mx)**2;syy+=(y[i]-my)**2}return{r:sxy/Math.sqrt(sxx*syy),b:sxy/sxx,a:my-sxy/sxx*mx}};
+const CR=corr(rows.map(r=>r.empty),rows.map(r=>r.co2));
+$('#towerTitle').textContent=`Rural deliveries emit ${(rur.co2/urb.co2).toFixed(1)}× the urban CO2e, and empty miles track it (r = ${CR.r.toFixed(2)})`;
+$('#lineNote').textContent=`Network CO2e per delivery moved from ${f2(NET0.co2)} to ${f2(NET1.co2)} kg. Rural, at ${f2(rur.co2)} kg, is the outlier every week.`;
+
+fig('#cLine',(s,W,H)=>{
+  const m={l:40,r:W<520?44:122,t:12,b:28},x0=1.2,x1=3.6;
+  const X=i=>m.l+i*(W-m.l-m.r)/(WEEKS.length-1),Y=v=>m.t+(x1-v)/(x1-x0)*(H-m.t-m.b);
+  let g='';for(const v of [1.5,2,2.5,3,3.5])g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  const step=W<520?8:4;WEEKS.forEach((w,i)=>{if(i%step===0||i===WEEKS.length-1)g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle">${w.slice(5)}</text>`});
+  const ends=[];
+  for(const z of ZONES){const v=WEEKS.map(w=>rows.find(r=>r.w===w&&r.z===z).co2);
+    g+=`<path d="${v.map((y,i)=>(i?'L':'M')+X(i).toFixed(1)+','+Y(y).toFixed(1)).join('')}" fill="none" stroke="${ZC[z]}" stroke-width="${z==='Rural'?3:1.8}" stroke-linejoin="round"/>`;
+    const last=v.slice(-4).reduce((a,b)=>a+b)/4;ends.push({z,y:Y(v[v.length-1]),v:last})}
+  ends.sort((a,b)=>a.y-b.y);for(let i=1;i<ends.length;i++)if(ends[i].y-ends[i-1].y<16)ends[i].y=ends[i-1].y+16;
+  for(const e of ends)g+=`<text class="lab" x="${W-m.r+6}" y="${e.y+4}" style="fill:${ZC[e.z]}">${W<520?e.z.split(' ').map(t=>t[0]).join(''):esc(e.z)}</text>`;
+  s.innerHTML=g});
+
+fig('#cScat',(s,W,H)=>{
+  const m={l:40,r:14,t:14,b:40},X=v=>m.l+(v-5)/(25-5)*(W-m.l-m.r),Y=v=>m.t+(3.6-v)/(3.6-1.2)*(H-m.t-m.b);
+  let g='';for(const v of [1.5,2,2.5,3,3.5])g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Y(v)+4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  for(const v of [5,10,15,20,25])g+=`<text x="${X(v)}" y="${H-20}" text-anchor="middle">${v}%</text>`;
+  g+=`<text x="${(W+m.l)/2}" y="${H-3}" text-anchor="middle">Empty miles</text>`;
+  for(const r of rows)g+=`<circle cx="${X(r.empty).toFixed(1)}" cy="${Y(r.co2).toFixed(1)}" r="4" fill="${ZC[r.z]}" fill-opacity=".75"/>`;
+  g+=`<line x1="${X(6)}" y1="${Y(CR.a+CR.b*6)}" x2="${X(24)}" y2="${Y(CR.a+CR.b*24)}" stroke="var(--ink)" stroke-width="2" stroke-dasharray="6 4"/>`;
+  g+=`<text class="lab" x="${m.l+8}" y="${m.t+14}">+${(CR.b*10).toFixed(2)} kg per 10 pts of empty miles</text>`;
+  s.innerHTML=g});
+$('#zLegend').innerHTML=ZONES.map(z=>`<span style="--c:${ZC[z]}">${esc(z)}</span>`).join('');
+
+const SC=[['d','Deliveries/wk',0,0],['mape','MAPE %',1,1],['util','Utilisation %',1,0],['empty','Empty miles %',1,1],['ot','On time %',1,0],['cost','Cost £',2,1],['co2','CO2e kg',2,1],['breach','Breach %',1,1],['gm','Margin %',1,0]];
+{const worst={};for(const c of SC.slice(1)){const vals=ZONES.map(z=>ZL[z].b[c[0]]);worst[c[0]]=c[3]?Math.max(...vals):Math.min(...vals)}
+$('#score').innerHTML=`<thead><tr><th>Zone</th>${SC.map(c=>`<th class="n">${c[1]}</th>`).join('')}</tr></thead><tbody>`+ZONES.map(z=>{const a=ZL[z].a,b=ZL[z].b;
+  return `<tr><td><b>${esc(z)}</b></td>${SC.map(c=>{const v=c[0]==='d'?b.d/4:b[c[0]],ch=b[c[0]]-a[c[0]],good=c[3]?ch<0:ch>0;
+  return `<td class="n${worst[c[0]]===v?' bad':''}">${c[0]==='d'?f0(v):v.toFixed(c[2])} ${c[0]==='d'?'':`<span class="${good?'good':'bad'}">${ch>0?'▲':'▼'}</span>`}</td>`}).join('')}</tr>`}).join('')+'</tbody>'}
+
+/* forecast + capacity */
+const holt=(y,a=.35,b=.08)=>{let l=y[0],t=0;const err=[],res=[];for(let i=1;i<y.length;i++){const f=l+t;if(i>=4){err.push(Math.abs(y[i]-f)/y[i]);res.push(y[i]-f)}const nl=a*y[i]+(1-a)*(l+t);t=b*(nl-l)+(1-b)*t;l=nl}
+  const sd=Math.sqrt(res.reduce((s,v)=>s+v*v,0)/res.length);return{f:h=>l+h*t,mape:100*err.reduce((s,v)=>s+v)/err.length,sd}};
+const FC={};
+function renderForecast(){
+  const L=lvl();
+  $('#fcst').innerHTML=`<thead><tr><th>Zone</th><th class="n">W25</th><th class="n">W26</th><th class="n">W27</th><th class="n">W28</th><th class="n">Backtest MAPE</th><th class="n">Reported MAPE</th><th class="n">Capacity now</th><th class="n">Own fleet</th><th class="n">Partner flex</th><th class="n">Shift</th><th>Decision</th></tr></thead><tbody>`+
+  ZONES.map(z=>{const y=ZL[z].rs.map(r=>r.d),h=holt(y),fs=[1,2,3,4].map(h.f),now=ZL[z].rs.slice(-4).reduce((a,r)=>a+r.d/(r.util/100),0)/4,
+    p50=Math.max(...fs),rec=p50/.8,flex=.84*h.sd/.8,sh=100*(rec/now-1);FC[z]={rec,now,sh,flex};
+    const st=store.get('cap_'+z,null);let dec;
+    if(st)dec=`<span class="tag ${st==='Approved'?'g':'r'}">${st}</span>`;
+    else if(Math.abs(sh)<=L.cap&&L.auto)dec=`<span class="tag b">Auto-applied</span>`;
+    else dec=`<span class="w"><button class="sm" data-cap="${esc(z)}" data-v="Approved">Approve</button> <button class="sm" data-cap="${esc(z)}" data-v="Rejected">Reject</button></span>`;
+    return `<tr><td><b>${esc(z)}</b></td>${fs.map(v=>`<td class="n">${f0(v)}</td>`).join('')}<td class="n">${f1(h.mape)}%</td><td class="n">${f1(ZL[z].b.mape)}%</td><td class="n">${f0(now)}</td><td class="n">${f0(rec)}</td><td class="n">+${f0(flex)}</td><td class="n ${Math.abs(sh)>10?'bad':''}">${sh>0?'+':''}${f1(sh)}%</td><td>${dec}</td></tr>`}).join('')+'</tbody>';
+  $('#fcstNote').textContent=`Capacity is in delivery slots per week, implied from deliveries ÷ utilisation. Under ${L.n} the auto-apply limit is ${L.cap?('±'+L.cap+'%'):'none, every change needs a planner'}. Partner flex covers the gap to the 80th-percentile forecast and is only paid when called. The backtest error is a fair benchmark for the reported MAPE.`;
+}
+$('#fcst').addEventListener('click',e=>{const b=e.target.closest('button[data-cap]');if(!b)return;const z=b.dataset.cap,v=b.dataset.v;
+  store.set('cap_'+z,v);S.fly.cap[v==='Approved'?'a':'r']++;log('Network planner',`Capacity ${v.toLowerCase()}`,`${z}: ${f0(FC[z].now)} → ${f0(FC[z].rec)} slots (${FC[z].sh>0?'+':''}${f1(FC[z].sh)}%)`);renderForecast();renderFly()});
+
+/* =========== ROUTE LAB =========== */
+const ZG={'Urban Core':{size:7,hub:1,hubR:2.3,spd:19,svc:4.5,circ:1.4,cl:3},'Urban Outer':{size:14,hub:1,hubR:2.8,spd:27,svc:4,circ:1.35,cl:3},
+  'Regional North':{size:32,hub:0,spd:42,svc:3.5,circ:1.28,cl:4},'Regional South':{size:30,hub:0,spd:42,svc:3.5,circ:1.28,cl:4},'Rural':{size:55,hub:0,spd:50,svc:3,circ:1.25,cl:6}};
+const VEH={diesel:{co2:.27,co2e:.23,cpk:.19,c:'var(--dsl)',n:'Diesel'},ev:{co2:.2*.18,co2e:.2*.18,cpk:.07,c:'var(--ev)',n:'EV',range:190},bike:{co2:.008,co2e:.008,cpk:.02,c:'var(--bike)',n:'Bike'}};
+const R={seed:11,day:null,cands:[],sel:0,rec:0};
+function genDay(){
+  const z=$('#rZone').value,g=ZG[z],n=+$('#rStops').value,r=rng(R.seed*97+hs(z)),S0=g.size;
+  const cs=[...Array(g.cl)].map(()=>[S0*(.3+.5*r()),S0*(.18+.5*r())]);
+  const stops=[...Array(n)].map((_,i)=>{const c=cs[i%cs.length],sp=S0*(g.hub?.13:.2);
+    const x=Math.min(S0*.97,Math.max(S0*.03,c[0]+(r()+r()+r()-1.5)*sp*1.4)),y=Math.min(S0*.97,Math.max(S0*.03,c[1]+(r()+r()+r()-1.5)*sp*1.4));
+    const apt=g.hub&&r()<.45,noWin=r()<.5,prev=r()<.12,p=1/(1+Math.exp(-(-3.7+1.0*apt+.8*noWin+1.6*prev)));
+    return{x,y,p,apt,noWin,prev}});
+  const depot=[S0*.06,S0*.94];
+  let hub=null;if(g.hub){let best=-1;for(const c of cs){const k=stops.filter(s=>Math.hypot(s.x-c[0],s.y-c[1])<g.hubR).length;if(k>best){best=k;hub=c}}}
+  const picks=[...Array(4)].map(()=>{const s=stops[Math.floor(r()*n)],t=.35+.35*r();return{x:s.x+(depot[0]-s.x)*t+(r()-.5)*S0*.05,y:s.y+(depot[1]-s.y)*t+(r()-.5)*S0*.05}});
+  R.day={z,g,stops,depot,hub,picks}}
+const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function tour(pts,o){if(!pts.length)return[];const left=pts.slice(),seq=[];let cur=o;
+  while(left.length){let bi=0,bd=1e9;left.forEach((p,i)=>{const d=D(cur,p);if(d<bd){bd=d;bi=i}});cur=left.splice(bi,1)[0];seq.push(cur)}
+  const path=[o,...seq,o];let imp=true,k=0;
+  while(imp&&k++<40){imp=false;for(let i=1;i<path.length-2;i++)for(let j=i+1;j<path.length-1;j++){
+    const d=D(path[i-1],path[i])+D(path[j],path[j+1])-D(path[i-1],path[j])-D(path[i],path[j+1]);
+    if(d>1e-9){path.splice(i,j-i+1,...path.slice(i,j+1).reverse());imp=true}}}
+  return path}
+function plan(c){
+  const{g,stops,depot,hub,picks}=R.day,dp={x:depot[0],y:depot[1]},hb=hub&&{x:hub[0],y:hub[1]};
+  const useHub=c.hub&&hb,bikeS=useHub?stops.filter(s=>D(s,hb)<g.hubR):[],vanS=stops.filter(s=>!bikeS.includes(s));
+  const nV=Math.max(1,Math.ceil(vanS.length/c.cap)),sorted=vanS.slice().sort((a,b)=>Math.atan2(a.y-dp.y,a.x-dp.x)-Math.atan2(b.y-dp.y,b.x-dp.x));
+  const routes=[];let pk=picks.slice();const used=[];
+  for(let v=0;v<nV;v++){const chunk=sorted.slice(Math.round(v*sorted.length/nV),Math.round((v+1)*sorted.length/nV));if(!chunk.length)continue;
+    let path=tour(chunk,dp);let type=c.ev&&v<c.evN?'ev':'diesel';
+    let bh=null;if(c.back&&pk.length){const last=path[path.length-2];let bi=0;pk.forEach((p,i)=>{if(D(last,p)+D(p,dp)<D(last,pk[bi])+D(pk[bi],dp))bi=i});
+      const p=pk[bi];if(D(last,p)+D(p,dp)-D(last,dp)<g.size*.15){bh=p;used.push(p);pk.splice(bi,1);path=[...path.slice(0,-1),p,dp]}}
+    routes.push({type,path,stops:chunk.length,bh})}
+  if(useHub&&bikeS.length){const nb=Math.ceil(bikeS.length/14);const sb=bikeS.slice().sort((a,b)=>Math.atan2(a.y-hb.y,a.x-hb.x)-Math.atan2(b.y-hb.y,b.x-hb.x));
+    for(let v=0;v<nb;v++){const ch=sb.slice(Math.round(v*sb.length/nb),Math.round((v+1)*sb.length/nb));routes.push({type:'bike',path:tour(ch,hb),stops:ch.length})}
+    routes.push({type:c.ev&&c.evN>0?'ev':'diesel',path:[dp,hb,dp],stops:0,shuttle:1})}
+  let km=0,emp=0,co2=0,cost=0,hrs=0,late=0,fails=0,credit=0;
+  for(const r of routes){const V=VEH[r.type];let k=0;for(let i=1;i<r.path.length;i++)k+=D(r.path[i-1],r.path[i])*g.circ;
+    if(r.type==='ev'&&k>V.range)r.type='diesel';
+    const Vt=VEH[r.type],n=r.path.length,e=(r.bh?D(r.path[n-3],r.path[n-2]):D(r.path[n-2],r.path[n-1]))*g.circ;
+    const spd=r.type==='bike'?15:g.spd,svc=r.type==='bike'?2.5:g.svc,h=k/spd+r.stops*svc/60+(r.shuttle?.4:0);
+    r.km=k;r.h=h;km+=k;emp+=e;hrs+=h;co2+=(k-e)*Vt.co2+e*Vt.co2e;cost+=h*(r.type==='bike'?15:17.5)+k*Vt.cpk;
+    if(h>8)late+=r.stops*(h-8)/h;if(r.bh)credit+=14}
+  const avgLeg=km/Math.max(1,stops.length);
+  for(const s of stops){const p=c.prev&&s.p>.15?s.p*.35:s.p;fails+=p}
+  const rdKm=fails*avgLeg*2.2;co2+=rdKm*VEH.diesel.co2;cost+=rdKm*VEH.diesel.cpk+fails*6-credit;km+=rdKm;
+  return{...c,used,routes,km,emp,co2,cost,hrs,late,fails,svc:fails+late,empPct:100*emp/km}}
+function solve(){
+  const z=$('#rZone').value,g=ZG[z],evN=+$('#rEv').value,hub=$('#rHub').checked&&g.hub,back=$('#rBack').checked,prev=$('#rPrev').checked;
+  const C=[{name:'Legacy time-first',cap:16,legacy:1},{name:'Cost-first, dense vans',cap:34},{name:'EV-first fleet',cap:24,ev:1,evN}];
+  if(hub)C.push({name:'EV + micro-hub bikes',cap:24,ev:1,evN,hub:1});
+  C.push({name:'Full GreenRoute',cap:24,ev:1,evN,hub,back,prev});
+  R.cands=C.map(plan);const w=S.pol.w,keys={time:'hrs',cost:'cost',co2:'co2',svc:'svc'};
+  const best={};for(const k in keys)best[k]=Math.min(...R.cands.map(c=>Math.max(c[keys[k]],.01)));
+  for(const c of R.cands)c.score=Object.keys(keys).reduce((s,k)=>s+w[k]/100*Math.max(c[keys[k]],.01)/best[k],0);
+  R.rec=R.cands.reduce((bi,c,i,a)=>c.score<a[bi].score?i:bi,0);R.sel=R.rec;renderRoute()}
+function renderRoute(){
+  const c=R.cands[R.sel],L=R.cands[0],z=R.day.z;
+  $('#routeTitle').textContent=`${z}: the recommended plan cuts CO2e ${f0(100*(1-R.cands[R.rec].co2/L.co2))}% against time-first routing`;
+  $('#mapTitle').textContent=c.name+(R.sel===R.rec?' (recommended)':'');
+  $('#mapScale').textContent=`${R.day.g.size} km square · ${R.day.stops.length} stops`;
+  drawMap();
+  const dl=[['CO2e',L.co2,c.co2,v=>f1(v)+' kg'],['Distance',L.km,c.km,v=>f0(v)+' km'],['Empty share',L.empPct,c.empPct,v=>f1(v)+'%'],['Cost',L.cost,c.cost,v=>'£'+f0(v)],['Driver hours',L.hrs,c.hrs,v=>f1(v)+' h'],['Expected failures',L.svc,c.svc,v=>f1(v)]];
+  $('#delta').innerHTML=dl.slice(0,4).map(d=>{const p=100*(d[2]/d[1]-1);return `<div><span>${d[0]}</span><b class="${p<=0?'good':'bad'}">${p>0?'+':''}${f0(p)}%</b><span>${d[3](d[2])} vs ${d[3](d[1])}</span></div>`}).join('');
+  $('#cmpBars').innerHTML=dl.map(d=>{const mx=Math.max(d[1],d[2])||1;return `<div class="bar"><span>${d[0]}</span><div class="t"><i style="width:${100*d[1]/mx}%;--c:var(--dsl);height:5px;top:0"></i><i style="width:${100*d[2]/mx}%;top:6px;height:6px;--c:var(--ink)"></i></div><span class="v">${d[3](d[2])}</span></div>`}).join('')+`<p class="note">Thin grey = legacy, black = selected plan.</p>`;
+  $('#cands').innerHTML=`<thead><tr><th>Plan</th><th>Fleet</th><th class="n">km</th><th class="n">CO2e kg</th><th class="n">Empty</th><th class="n">Cost £</th><th class="n">Hours</th><th class="n">Exp. failures</th><th class="n">Score</th><th></th></tr></thead><tbody>`+
+  R.cands.map((p,i)=>{const n={diesel:0,ev:0,bike:0};p.routes.forEach(r=>n[r.type]++);
+    return `<tr data-i="${i}" class="${i===R.sel?'sel':''} ${i===R.rec?'rec':''}" style="cursor:pointer"><td><b>${esc(p.name)}</b> ${i===R.rec?'<span class="tag g">Recommended</span>':''}</td><td class="w">${n.diesel?n.diesel+' diesel ':''}${n.ev?n.ev+' EV ':''}${n.bike?n.bike+' bike':''}</td><td class="n">${f0(p.km)}</td><td class="n">${f1(p.co2)}</td><td class="n">${f1(p.empPct)}%</td><td class="n">${f0(p.cost)}</td><td class="n">${f1(p.hrs)}</td><td class="n">${f1(p.svc)}</td><td class="n"><b>${f2(p.score)}</b></td><td>${i!==R.rec?`<button class="sm" data-ov="${i}">Override to this</button>`:''}</td></tr>`}).join('')+'</tbody>';
+  const L2=lvl();$('#rDispatch').textContent=L2.auto?'Dispatch (auto within policy)':'Approve and dispatch';
+  $('#rStatus').textContent=`Weights: time ${S.pol.w.time} · cost ${S.pol.w.cost} · CO2e ${S.pol.w.co2} · service ${S.pol.w.svc}. Mode: ${L2.n}.`}
+const drawMap=fig('#map',(s,W,H)=>{if(!R.cands.length)return;const c=R.cands[R.sel],{g,stops,depot,hub,picks}=R.day,pad=18,sc=Math.min(W-2*pad,H-2*pad)/g.size,ox=(W-g.size*sc)/2,oy=(H-g.size*sc)/2;
+  const P=p=>[(ox+p.x*sc).toFixed(1),(oy+p.y*sc).toFixed(1)];let h=`<rect x="${ox}" y="${oy}" width="${g.size*sc}" height="${g.size*sc}" fill="var(--soft)" rx="6"/>`;
+  for(let i=1;i<6;i++){const v=ox+i*g.size*sc/6;h+=`<line x1="${v}" x2="${v}" y1="${oy}" y2="${oy+g.size*sc}" stroke="var(--line)" stroke-width=".6"/><line y1="${oy+i*g.size*sc/6}" y2="${oy+i*g.size*sc/6}" x1="${ox}" x2="${ox+g.size*sc}" stroke="var(--line)" stroke-width=".6"/>`}
+  if(c.hub&&hub)h+=`<circle cx="${ox+hub[0]*sc}" cy="${oy+hub[1]*sc}" r="${g.hubR*sc}" fill="var(--bike)" fill-opacity=".07" stroke="var(--bike)" stroke-dasharray="4 4"/>`;
+  for(const r of c.routes){const pts=r.path.map(p=>P(p).join(',')).join(' ');let len=0;for(let i=1;i<r.path.length;i++)len+=D(r.path[i-1],r.path[i])*sc;
+    h+=`<polyline class="route" style="--len:${len.toFixed(0)}" points="${pts}" fill="none" stroke="${VEH[r.type].c}" stroke-width="${r.type==='bike'?2.2:2.8}" stroke-linejoin="round" ${r.shuttle?'stroke-dasharray="2 5"':''}/>`}
+  if(c.back)for(const p of picks){const[x,y]=P(p),u=c.used.includes(p);h+=`<rect x="${x-6}" y="${y-6}" width="12" height="12" transform="rotate(45 ${x} ${y})" fill="${u?'var(--ok)':'var(--card)'}" stroke="var(--ok)" stroke-width="2"><title>Partner pickup ${u?'matched to a return leg':'not on a return path'}</title></rect>`}
+  for(const st of stops){const[x,y]=P(st),hi=st.p>.15,fixed=hi&&c.prev;h+=`<circle cx="${x}" cy="${y}" r="4.5" fill="var(--card)" stroke="${hi?'var(--red)':'var(--ink)'}" stroke-width="${hi?2.4:1.6}" ${fixed?'stroke-dasharray="2 2"':''}><title>Failure risk ${f0(st.p*100)}%${st.apt?' · flat':''}${st.noWin?' · no time window':''}${st.prev?' · failed before':''}${fixed?' · locker or confirmed slot offered':''}</title></circle>`}
+  const[dx,dy]=P({x:depot[0],y:depot[1]});h+=`<rect x="${dx-9}" y="${dy-9}" width="18" height="18" fill="var(--ink)"/><text class="lab" x="${+dx+14}" y="${+dy+4}">Depot</text>`;
+  if(c.hub&&hub){const[hx,hy]=P({x:hub[0],y:hub[1]});h+=`<circle cx="${hx}" cy="${hy}" r="8" fill="var(--bike)"/><text class="lab" x="${+hx+12}" y="${+hy-10}">Micro-hub</text>`}
+  s.innerHTML=h});
+$('#cands').addEventListener('click',e=>{const b=e.target.closest('button[data-ov]');if(b){override(+b.dataset.ov);return}const tr=e.target.closest('tr[data-i]');if(tr){R.sel=+tr.dataset.i;renderRoute()}});
+const REASONS=['Customer access or parking','Driver local knowledge','Vehicle unavailable','Time-critical customer','Data error (address or telematics)','Other'];
+function override(i){dlg('Override the recommended plan',`<p>Switching to <b>${esc(R.cands[i].name)}</b>. The reason is logged and used to retrain the planner.</p><label for="ovR">Reason</label><select id="ovR">${REASONS.map(r=>`<option>${r}</option>`).join('')}</select><label for="ovN" style="margin-top:8px">Note (optional)</label><input type="text" id="ovN" style="width:100%">`,()=>{
+  const r=$('#ovR').value,n=$('#ovN').value.trim();S.fly.ov[r]=(S.fly.ov[r]||0)+1;R.sel=i;
+  log('Dispatcher','Route override',`${R.day.z}: ${R.cands[R.rec].name} → ${R.cands[i].name}. Reason: ${r}${n?' ('+n+')':''}`);renderRoute();renderFly()})}
+const lbl=()=>{$('#rStopsV').textContent=$('#rStops').value;$('#rEvV').textContent=$('#rEv').value};lbl();
+$('#rDispatch').onclick=()=>{const c=R.cands[R.sel],L2=lvl();S.fly.routes++;if(L2.auto&&R.sel===R.rec)S.fly.auto++;
+  log(L2.auto&&R.sel===R.rec?'GreenRoute (auto)':'Dispatcher','Plan dispatched',`${R.day.z}: ${c.name}, ${f1(c.co2)} kg CO2e, ${f0(c.km)} km, £${f0(c.cost)}`);
+  $('#rStatus').textContent=`Dispatched ${c.name} at ${new Date().toLocaleTimeString('en-GB',{timeStyle:'short'})}. Telematics actuals will close the loop.`;renderFly()};
+const reRoute=()=>{lbl();genDay();solve()};
+$('#rZone').innerHTML=ZONES.map(z=>`<option>${esc(z)}</option>`).join('');
+['#rZone','#rStops','#rEv','#rHub','#rBack','#rPrev'].forEach(id=>$(id).addEventListener('input',reRoute));
+$('#rNew').onclick=()=>{R.seed++;reRoute()};
+
+/* =========== PROMISE =========== */
+const SL=['08–10','10–12','12–14','14–16','16–18','18–20'];
+function renderPromise(){
+  const z=$('#pZone').value,day=+$('#pDay').value,nudge=$('#pNudge').value,r=rng(day*131+hs(z)),base=ZL[z].b,kill=S.pol.kill;
+  const fcUp=FC[z]?Math.max(0,FC[z].sh)/100:0;
+  const sl=SL.map((t,i)=>{const load=Math.min(1.05,base.util/100+(i>=4?.18:0)+(r()-.4)*.22+fcUp*.3),nb=Math.floor(r()*(i===0?2:6)),co2=base.co2*(.5+.5/(1+.55*nb));
+    let risk=Math.max(1,2+44*Math.max(0,load-.72)/.3),win=t,wid=false,full=false;
+    if(!kill&&risk>S.pol.riskMax){wid=true;const[a,b]=t.split('–').map(Number);win=`${String(a).padStart(2,'0')}–${String(Math.min(21,b+S.pol.widen)).padStart(2,'0')}`;risk*=.5;if(risk>S.pol.riskMax*1.6)full=true}
+    return{t,win,load,nb,co2,risk,wid,full,green:!kill&&nb>=2&&!full}});
+  const ref=sl.find(s=>!s.full)||sl[0];
+  $('#slotTitle').textContent=`${z}, ${day===1?'tomorrow':'day after'}: ${sl.filter(s=>s.green).length} of ${sl.length} slots pool with neighbours`;
+  $('#slots').innerHTML=sl.map((s,i)=>{const save=ref.co2-s.co2;return `<div class="slot ${s.green&&nudge!=='none'?'green':''} ${s.full?'full':''}">
+    <div class="row" style="justify-content:space-between"><span class="tm">${s.win}</span>${s.green&&nudge!=='none'?'<span class="tag g">Green slot</span>':''}</div>
+    <div class="note">£3.99 · ${f2(s.co2)} kg CO2e · ${s.nb} nearby order${s.nb===1?'':'s'} · breach risk ${f0(s.risk)}%</div>
+    ${s.wid?`<div class="note">Widened ${S.pol.widen} h by policy: network load ${f0(s.load*100)}%</div>`:''}
+    ${s.green&&nudge==='kg'&&save>.05?`<div class="nudge">Shares a van with ${s.nb} neighbours: saves ${f2(save)} kg CO2e vs ${ref.win}</div>`:''}
+    <button class="sm" data-slot="${i}" ${s.full?'disabled':''}>${s.full?'Full':'Choose'}</button></div>`}).join('');
+  $('#slots').onclick=e=>{const b=e.target.closest('button[data-slot]');if(!b)return;const s=sl[+b.dataset.slot];S.fly.eco.n++;if(s.green)S.fly.eco.g++;
+    S.fly.nudge=S.fly.nudge||{};const k=nudge;S.fly.nudge[k]=S.fly.nudge[k]||{n:0,g:0};S.fly.nudge[k].n++;if(s.green)S.fly.nudge[k].g++;
+    log('Customer (checkout)','Slot booked',`${z} ${s.win}, ${s.green?'green ':''}${f2(s.co2)} kg CO2e, nudge: ${nudge}`);renderUptake();renderFly();b.textContent='Booked';b.disabled=true};
+  $('#pWhy').innerHTML=(kill?['Kill switch on: static SLA windows, no dynamic widening or green labels.']:[
+    `Base CO2e ${f2(base.co2)} kg per delivery in ${z} (last 4 weeks), lowered when a slot pools with nearby orders.`,
+    `Load = zone utilisation ${f0(base.util)}% plus evening peak${fcUp>0?` and forecast growth of ${f1(FC[z].sh)}%`:''}.`,
+    `Above ${S.pol.riskMax}% breach risk the window widens by up to ${S.pol.widen} h (product rule cap); slots still too risky close.`,
+    `Price is the same on every slot: the research found CO2e information outperformed discounts.`]).map(t=>`<li>${esc(t)}</li>`).join('')}
+function renderUptake(){const n=S.fly.nudge||{};$('#pUptake').innerHTML=[['kg','Specific CO2e'],['label','Label only'],['none','No nudge']].map(([k,l])=>{const v=n[k]||{n:0,g:0},p=v.n?100*v.g/v.n:0;
+  return `<div class="bar"><span>${l}</span><div class="t"><i style="width:${p}%;--c:var(--ok)"></i></div><span class="v">${v.n?f0(p)+'% of '+v.n:'none yet'}</span></div>`}).join('')}
+$('#pZone').innerHTML=ZONES.map(z=>`<option>${esc(z)}</option>`).join('');
+['#pZone','#pDay','#pNudge'].forEach(id=>$(id).addEventListener('input',renderPromise));
+
+/* =========== CHARGING =========== */
+const NS=26,slotT=i=>{const m=18*60+i*30;return`${String(Math.floor(m/60)%24).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`};
+const prof=k=>[...Array(NS)].map((_,i)=>{const h=(18+i/2)%24,r=rng(i*7+hs(k))(),night=Math.cos((h<12?h+24-3:h-3)/24*2*Math.PI);
+  const base={calm:[175,60],windy:[120,75],spring:[140,45]}[k];let v=base[0]+base[1]*(-night*.2+(h>=17&&h<20?.9:0)+(h>=1&&h<5?-.9:0)+(h>=6&&h<8?.4:0))+(r-.5)*18;return Math.max(35,v)});
+const price=i=>{const h=(18+i/2)%24;return h<5?.09:.27};
+function schedule(int,n,kwh,cap){const kw=22,need=Math.ceil(kwh/(kw*.5*.92)),maxC=Math.max(1,Math.floor(cap/kw));
+  const smart=Array(NS).fill(0),dumb=Array(NS).fill(0);const order=[...Array(NS).keys()].sort((a,b)=>int[a]-int[b]||price(a)-price(b));
+  let unmet=0;for(let e=0;e<n;e++){let k=0;for(const s of order){if(k>=need)break;if(smart[s]<maxC){smart[s]++;k++}}unmet+=need-k}
+  for(let e=0;e<n;e++){let k=0,s=e%3;while(k<need&&s<NS){if(dumb[s]<maxC){dumb[s]++;k++}s++}}
+  const sum=a=>a.reduce((t,c,i)=>({kg:t.kg+c*kw*.5*int[i]/1000,gbp:t.gbp+c*kw*.5*price(i)}),{kg:0,gbp:0});
+  return{smart,dumb,s:sum(smart),d:sum(dumb),kw,maxC,unmet}}
+let CH=null;
+function renderCharging(){const k=$('#gProf').value,n=+$('#gEv').value,kwh=+$('#gKwh').value,cap=+$('#gCap').value;
+  $('#gEvV').textContent=n;$('#gKwhV').textContent=kwh;$('#gCapV').textContent=cap;
+  const int=prof(k);CH={int,...schedule(int,n,kwh,cap)};const red=100*(1-CH.s.kg/CH.d.kg);
+  $('#chgTitle').textContent=CH.unmet?`Site limit too low: ${CH.unmet} half-hours of charging can't fit before 07:00`:`Smart charging cuts overnight charging emissions ${f0(red)}% on a ${$('#gProf').selectedOptions[0].text.toLowerCase()}`;
+  const yr=(CH.d.kg-CH.s.kg)*365/1000;
+  $('#chgK').innerHTML=[['Smart charging',f1(CH.s.kg)+' kg','CO2e tonight'],['Plug in and charge',f1(CH.d.kg)+' kg','CO2e tonight'],['Saved per year',f1(yr)+' t','CO2e if repeated nightly'],['Energy cost',`£${f0(CH.s.gbp)}`,`vs £${f0(CH.d.gbp)} unmanaged`],['Max chargers at once',CH.maxC,`${cap} kW ÷ 22 kW`]]
+    .map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b><i>${x[2]}</i></div>`).join('');drawChg()}
+const drawChg=fig('#cChg',(s,W,H)=>{if(!CH)return;const m={l:44,r:44,t:14,b:30},bw=(W-m.l-m.r)/NS,maxKW=Math.max(...CH.smart,...CH.dumb)*CH.kw||1,X=i=>m.l+i*bw,
+  Yk=v=>H-m.b-v/maxKW*(H-m.t-m.b),Yi=v=>H-m.b-v/300*(H-m.t-m.b);let g='';
+  for(const v of [0,100,200,300])g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${Yi(v)}" y2="${Yi(v)}" stroke="var(--line)"/><text x="${m.l-6}" y="${Yi(v)+4}" text-anchor="end">${v}</text>`;
+  g+=`<text x="${W-4}" y="${m.t+10}" text-anchor="end">${f0(maxKW)} kW</text>`;
+  CH.dumb.forEach((c,i)=>{if(c)g+=`<rect x="${X(i)+bw*.1}" y="${Yk(c*CH.kw)}" width="${bw*.8}" height="${H-m.b-Yk(c*CH.kw)}" fill="none" stroke="var(--dsl)" stroke-width="1.4"/>`});
+  CH.smart.forEach((c,i)=>{if(c)g+=`<rect x="${X(i)+bw*.22}" y="${Yk(c*CH.kw)}" width="${bw*.56}" height="${H-m.b-Yk(c*CH.kw)}" fill="var(--ev)" fill-opacity=".85"/>`});
+  g+=`<path d="${CH.int.map((v,i)=>(i?'L':'M')+(X(i)+bw/2).toFixed(1)+','+Yi(v).toFixed(1)).join('')}" fill="none" stroke="var(--ink)" stroke-width="2.4"/>`;
+  const st=W<520?6:4;for(let i=0;i<NS;i+=st)g+=`<text x="${X(i)+bw/2}" y="${H-8}" text-anchor="middle">${slotT(i)}</text>`;
+  const lo=CH.int.indexOf(Math.min(...CH.int));g+=`<text class="lab" x="${Math.min(X(lo)+bw/2,W-m.r-150)}" y="${Yi(CH.int[lo])+20}">Lowest ${f0(CH.int[lo])} g at ${slotT(lo)}</text>`;
+  s.innerHTML=g});
+['#gProf','#gEv','#gKwh','#gCap'].forEach(id=>$(id).addEventListener('input',renderCharging));
+
+/* =========== GOVERNANCE =========== */
+const WN={time:'Time',cost:'Cost',co2:'CO2e',svc:'Service'};let draft={...S.pol.w};
+function renderLevels(){$('#lvls').innerHTML=Object.entries(LV).map(([k,v])=>`<button class="${S.pol.level===k&&!S.pol.kill?'pri':''}" data-l="${k}" ${S.pol.kill?'disabled':''}>${v.n}</button>`).join('');
+  $('#lvlNote').textContent=lvl().d;$('#modePill').textContent=S.pol.kill?'Kill switch':S.pol.level;$('#modePill').className='pill'+(S.pol.kill?' kill':'');
+  document.body.classList.toggle('killed',S.pol.kill);$('#killBtn').textContent=S.pol.kill?'Release kill switch':'Engage kill switch';$('#killBtn').className=S.pol.kill?'pri':'red'}
+$('#lvls').onclick=e=>{const b=e.target.closest('button[data-l]');if(!b||b.dataset.l===S.pol.level)return;const k=b.dataset.l;
+  dlg('Change autonomy level',`<p>Move from ${LV[S.pol.level].n} to <b>${LV[k].n}</b>. Executive approval is recorded.</p><label for="apN">Approver name</label><input type="text" id="apN" style="width:100%">`,()=>{const n=$('#apN').value.trim();if(!n){$('#apN').focus();return false}
+  log(n+' (executive)','Autonomy changed',`${LV[S.pol.level].n} → ${LV[k].n}`);S.pol.level=k;save();refreshAll()})};
+$('#killBtn').onclick=()=>{if(!S.pol.kill){S.pol.kill=true;log('Operations leadership','Kill switch engaged','All decisions returned to people');save();refreshAll();return}
+  dlg('Release kill switch',`<p>Resume ${LV[S.pol.level].n}.</p><label for="apK">Executive approver</label><input type="text" id="apK" style="width:100%">`,()=>{const n=$('#apK').value.trim();if(!n){$('#apK').focus();return false}S.pol.kill=false;log(n+' (executive)','Kill switch released',`Resumed ${LV[S.pol.level].n}`);save();refreshAll()})};
+const valid=w=>{const t=Object.values(w).reduce((a,b)=>a+b,0);const errs=[];if(t!==100)errs.push(`total is ${t}%`);if(w.co2<20)errs.push('CO2e under 20%');if(w.svc<20)errs.push('service under 20%');if(Object.values(w).some(v=>v>50))errs.push('a weight over 50%');return errs};
+function renderWeights(){$('#wSliders').innerHTML=Object.keys(WN).map(k=>`<div><label for="w_${k}">${WN[k]}: <b>${draft[k]}%</b> <span class="note">(live ${S.pol.w[k]}%)</span></label><input type="range" id="w_${k}" data-k="${k}" min="0" max="60" step="5" value="${draft[k]}"></div>`).join('');
+  updW()}
+function updW(){for(const k in WN){const l=$('label[for=w_'+k+'] b');if(l)l.textContent=draft[k]+'%'}
+  const e=valid(draft);$('#wSum').innerHTML=e.length?`<span class="bad">Blocked: ${esc(e.join(', '))}</span>`:'<span class="good">Within guardrails</span>';$('#wSubmit').disabled=!!e.length||!!S.pend;
+  $('#pending').innerHTML=S.pend?`<div class="panel" style="background:var(--soft)"><b>Pending request</b><p class="note">${esc(S.pend.by)}: ${Object.keys(WN).map(k=>WN[k]+' '+S.pend.w[k]).join(' · ')}. Rationale: ${esc(S.pend.why)}</p><div class="row"><button class="pri sm" id="pApprove">Approve as executive</button><button class="sm" id="pReject">Reject</button></div></div>`:''}
+$('#wSliders').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;draft[k]=+e.target.value;updW()});
+$('#wSubmit').onclick=()=>dlg('Submit weight change',`<label for="rqN">Requested by</label><input type="text" id="rqN" style="width:100%" value="Head of operations"><label for="rqW" style="margin-top:8px">Rationale</label><input type="text" id="rqW" style="width:100%" placeholder="Why the trade-off should move">`,()=>{const why=$('#rqW').value.trim();if(!why){$('#rqW').focus();return false}
+  S.pend={w:{...draft},by:$('#rqN').value.trim()||'Operations',why};log(S.pend.by,'Weight change requested',Object.keys(WN).map(k=>WN[k]+' '+draft[k]).join(' / ')+'. '+why);save();renderWeights()});
+$('#pending').addEventListener('click',e=>{if(e.target.id==='pApprove')dlg('Approve weight change',`<p>Run a scenario check first: the route lab re-scores every plan with the new weights once approved.</p><label for="exN">Executive name</label><input type="text" id="exN" style="width:100%">`,()=>{const n=$('#exN').value.trim();if(!n){$('#exN').focus();return false}
+  S.pol.w={...S.pend.w};log(n+' (executive)','Weights approved',Object.keys(WN).map(k=>WN[k]+' '+S.pol.w[k]).join(' / '));S.pend=null;save();refreshAll()});
+  if(e.target.id==='pReject'){log('Executive council','Weight change rejected',S.pend.why);S.pend=null;draft={...S.pol.w};save();renderWeights()}});
+const SUG={'Customer access or parking':'Add a kerb-access feature and raise service time at flagged stops by 1 to 2 minutes.','Driver local knowledge':'Use driver re-sequencing as training labels for the sequencing model.','Vehicle unavailable':'Pull fleet availability from telematics before planning; the current feed lags.','Time-critical customer':'Pass a priority flag from the order platform and tighten that SLA constraint.','Data error (address or telematics)':'Send to the data-quality queue; down-weight partner telematics with a low quality score.','Other':'Review free-text notes monthly at the product council.'};
+function renderFly(){const f=S.fly,ovN=Object.values(f.ov).reduce((a,b)=>a+b,0),totalDec=f.routes+ovN;
+  $('#flyK').innerHTML=[['Plans dispatched',f.routes],['Auto within policy',f.auto],['Override rate',totalDec?f0(100*ovN/totalDec)+'%':'none'],['Green-slot uptake',f.eco.n?f0(100*f.eco.g/f.eco.n)+'%':'none'],['Capacity calls',`${f.cap.a} ✓ · ${f.cap.r} ✕`]].map(x=>`<div class="kpi"><span>${x[0]}</span><b>${x[1]}</b></div>`).join('');
+  const mx=Math.max(1,...Object.values(f.ov));$('#flyBars').innerHTML=REASONS.map(r=>`<div class="bar"><span>${r.split(' (')[0]}</span><div class="t"><i style="width:${100*(f.ov[r]||0)/mx}%"></i></div><span class="v">${f.ov[r]||0}</span></div>`).join('');
+  const top=Object.entries(f.ov).sort((a,b)=>b[1]-a[1]);
+  $('#flySug').innerHTML=(top.length?top.slice(0,3).map(([r,n])=>`<li><b>${esc(r)} (${n})</b>: ${esc(SUG[r])}</li>`):[`<li>No overrides yet. Override a plan in the Route lab to see the loop suggest a fix.</li>`]).join('')+
+    (totalDec>=5&&ovN/totalDec>.1?'<li class="bad">Override rate above 10%: hold any move to level D.</li>':'')}
+const RIGHTS=[['Set capacity by zone','Network planning','Plans are static and revised late','Forecast table auto-applies shifts inside the level limit; larger ones need a planner'],
+  ['Optimise routes','Dispatch operations','Route tools optimise time more than total value','Weighted multi-objective plans; override needs a logged reason'],
+  ['Set customer delivery promise','Commercial / product','Promises ignore live network risk','Slot windows widen with load, capped by product rule'],
+  ['Choose emission/cost trade-off','Operations leadership','Sustainability and cost decided separately','One score with visible weights; guardrails hold CO2e ≥ 20%'],
+  ['Change objective weights','Executive / product council','No process for objective drift','Request, executive approval and audit trail']];
+$('#rights').innerHTML='<thead><tr><th>Decision</th><th>Owner</th><th>Issue today</th><th>Control in this app</th></tr></thead><tbody>'+RIGHTS.map(r=>`<tr>${r.map((c,i)=>`<td>${i?esc(c):'<b>'+esc(c)+'</b>'}</td>`).join('')}</tr>`).join('')+'</tbody>';
+const BASE={d:rows.reduce((a,r)=>a+r.d,0)*52/WEEKS.length};BASE.cost=rows.reduce((a,r)=>a+r.d*r.cost,0)*52/WEEKS.length;BASE.co2=rows.reduce((a,r)=>a+r.d*r.co2,0)*52/WEEKS.length/1000;
+const SCN=store.get('scn',[{o:'A · Integrated control tower',k:110,c:2,e:1,risk:'Still reactive'},{o:'B · Forecast + route intelligence',k:230,c:7,e:4,risk:'Local optimisation, data quality'},{o:'C · Network decision system',k:430,c:12,e:6,risk:'Integration, objective conflicts'},{o:'D · Semi-autonomous network',k:690,c:17,e:8,risk:'Runaway optimisation, partner dependence'}]);
+function renderScen(){const res=SCN.map(s=>{const sav=BASE.cost*s.e/100/1000,t=BASE.co2*s.c/100;return{...s,sav,t,pb:12*s.k/sav,abate:s.k*1000/t}});
+  const best=res.reduce((b,r)=>r.pb<b.pb?r:b);
+  $('#scTitle').textContent=`Operating-model options: ${best.o.split(' · ')[0]} pays back fastest; C buys the learning loop`;
+  $('#scen').innerHTML=`<thead><tr><th>Option</th><th class="n">12m cost £k</th><th class="n">CO2e cut %</th><th class="n">Cost cut %</th><th class="n">t CO2e / yr</th><th class="n">Saving £k / yr</th><th class="n">Payback months</th><th>Main risk</th></tr></thead><tbody>`+
+  res.map((r,i)=>`<tr><td><b>${esc(r.o)}</b></td><td class="n">${r.k}</td><td class="n"><input type="number" aria-label="CO2e cut for ${esc(r.o)}" data-i="${i}" data-f="c" value="${r.c}" min="0" max="50"></td><td class="n"><input type="number" aria-label="Cost cut for ${esc(r.o)}" data-i="${i}" data-f="e" value="${r.e}" min="0" max="50"></td><td class="n">${f0(r.t)}</td><td class="n">${f0(r.sav)}</td><td class="n ${r===best?'good':''}">${f0(r.pb)}</td><td>${esc(r.risk)}</td></tr>`).join('')+'</tbody>';
+  $('#scNote').textContent=`Baseline: ${f0(BASE.d)} deliveries, £${f0(BASE.cost/1000)}k delivery cost and ${f0(BASE.co2)} t CO2e a year. Recommendation: fund C, deployed in B-first stages, and move to D only when override rate stays under 10%, backtest MAPE improves, and partner telematics pass a data-quality score; the kill switch and audit trail are prerequisites.`}
+$('#scen').addEventListener('change',e=>{const t=e.target;if(!t.dataset.f)return;SCN[+t.dataset.i][t.dataset.f]=Math.max(0,Math.min(50,+t.value||0));store.set('scn',SCN);renderScen()});
+function renderAudit(){$('#audit').innerHTML='<thead><tr><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody>'+S.audit.slice(0,40).map(a=>`<tr><td class="w">${esc(a.t)}</td><td>${esc(a.who)}</td><td><b>${esc(a.a)}</b></td><td>${esc(a.d)}</td></tr>`).join('')+'</tbody>'}
+$('#auditReset').onclick=()=>dlg('Clear local data',`<p>Clears the audit trail, learning counters and decisions stored in this browser.</p>`,()=>{try{Object.keys(localStorage).filter(k=>k.startsWith('gros_')).forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()});
+
+/* =========== RESEARCH =========== */
+const EX=[['Route4Me','Route planner tracking fuel and CO2 per vehicle; estimated vs actual CO2','Reports emissions; time and distance remain the objective','https://support.route4me.com/faq/green-logistics/'],
+  ['DispatchTrack','CO2 per route, stop and vehicle in the routing console; per vehicle and load type','Visibility layer, no governed trade-off weights','https://www.dispatchtrack.com/blog/co2-tracking/'],
+  ['Log-hub','Milkrun optimisation balancing cost and CO2; CO2 emissions app','Network design tool, not daily execution with feedback','https://www.sdcexec.com/software-technology/supply-chain-visibility/news/22952246/loghub-loghubs-supply-chain-apps-offer-enhanced-carbon-footprint-visibility'],
+  ['Aptean routing','Carbon Minimizer to cut fuel and emissions','Single-operator routing; no promise or capacity link','https://www.aptean.com/en-CA/insights/blog/minimize-carbon-footprint-with-routing-software'],
+  ['Locus','Dynamic routing aimed at empty miles (vendor claims 40% fewer empty runs)','Vendor-reported figures; no customer-side nudge','https://locus.sh/blogs/dynamic-routing-tms-co2-reduction/'],
+  ['Greenplan (DHL-backed)','Fast route algorithm with planned-route carbon estimate','2020 source; planning only','https://lot.dhl.com/the-key-to-green-logistics-could-be-this-superfast-route-optimization-algorithm/']];
+$('#exist').innerHTML='<thead><tr><th>System</th><th>What it does</th><th>Gap GreenRoute fills</th></tr></thead><tbody>'+EX.map(r=>`<tr><td><a href="${r[3]}" target="_blank" rel="noopener"><b>${esc(r[0])}</b></a></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')+'</tbody>';
+const IN=[['Governed multi-objective routing','Route lab, Governance','CO2e sits inside the score next to time, cost and service; weights change only with executive approval','Case workbook decision rights'],
+  ['Micro-hub transfer to e-cargo bikes','Route lab (urban zones)','Study for Europe\'s 100 largest cities models up to 80% lower last-mile emissions and lower cost per parcel than e-vans; kept off rural zones where demand is dispersed','https://www.eit.europa.eu/node/20727'],
+  ['Backhaul matching on return legs','Route lab','Turns empty return miles into paid partner pickups; empty miles explain most CO2e variance in the workbook','https://www.tcs.com/what-we-do/industries/logistics/white-paper/ai-ml-logistics-reducing-deadhead-miles-smart-matching'],
+  ['Failed-delivery prediction','Route lab','Stops with high risk get a locker or confirmed slot, avoiding redelivery miles','https://trid.trb.org/View/2731079'],
+  ['Pooled green slots with CO2e nudge','Delivery promise','Specific emissions information: about 10× uptake; CO2 information beat discounts in an Italian grocery field test','https://walton.uark.edu/insights/posts/nudging-consumers-for-more-sustainable-last-mile-delivery.php'],
+  ['Risk-aware promise windows','Delivery promise','Windows widen with live network load within a product-rule cap','Case workbook decision rights'],
+  ['Carbon-aware EV charging','EV charging','Regional half-hourly grid forecasts; multi-session planning cut charging emissions 40 to 46% vs uncontrolled in a 2025 study','https://arxiv.org/html/2505.05087v1'],
+  ['ISO 14083 / GLEC-style accounting','All views','Well-to-wheel factors, laden vs empty km; carbon workbook becomes a governed metric layer','https://ghgprotocol.org/index%2ephp/blog/glec-framework-universal-method-logistics-emissions-accounting'],
+  ['Data flywheel with kill switch','Governance','Override reasons become model fixes; override rate gates the move to autonomy level D','Case workbook scenario D']];
+$('#innov').innerHTML='<thead><tr><th>Feature</th><th>Where</th><th>Why it matters</th><th>Source</th></tr></thead><tbody>'+IN.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${r[3].startsWith('http')?`<a href="${r[3]}" target="_blank" rel="noopener">${esc(new URL(r[3]).hostname.replace('www.',''))}</a>`:esc(r[3])}</td></tr>`).join('')+'</tbody>';
+const TECH=[['Order / booking platform','Weak link to live capacity','Promise engine reads forecast load and pooling'],['Route optimiser','Single-objective emphasis','Weighted candidate scoring under policy'],['Telematics','Data quality varies by partner','Actuals close the loop; low-quality feeds flagged by overrides'],['Carrier/partner portal','Different formats, low SLA visibility','Backhaul pickups and partner capacity as inputs'],['Carbon accounting workbook','Retrospective and manual','Per-plan CO2e computed at decision time'],['Analytics / BI','Not linked to action loops','Flywheel counters and suggested model updates']];
+$('#tech').innerHTML='<thead><tr><th>System</th><th>Weakness (workbook)</th><th>Role in GreenRoute OS</th></tr></thead><tbody>'+TECH.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')+'</tbody>';
+
+/* =========== routing + boot =========== */
+function refreshAll(){renderLevels();draft={...S.pol.w};renderWeights();renderForecast();solve();renderPromise();renderFly();renderAudit()}
+const VIEWS=['tower','routes','promise','charging','governance','research'];
+function route(){const h=location.hash.slice(1),v=VIEWS.includes(h)?h:'tower';VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===v));
+  document.querySelectorAll('#nav a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v)&&a.setAttribute('aria-current','page'));
+  window.dispatchEvent(new Event('resize'))}
+window.addEventListener('hashchange',route);
+genDay();refreshAll();renderUptake();renderScen();renderCharging();route();
+}
+</script>
+</body>
+</html>
